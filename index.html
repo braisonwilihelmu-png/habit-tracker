@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Habits</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#2f4bff">
+<style>
+:root{--bg:#eef1f5;--card:#fff;--ink:#1b2433;--mute:#6a7588;--line:#d6dce6;--acc:#2f4bff;--on:#fff}
+@media(prefers-color-scheme:dark){:root{--bg:#12161f;--card:#1a2030;--ink:#e8ecf4;--mute:#97a1b5;--line:#2c3448;--acc:#7c93ff;--on:#10142a}}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+main{max-width:520px;margin:0 auto;padding:20px 16px 48px}
+header{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:18px}
+h1{font-size:28px;margin:0;letter-spacing:-.02em}
+#date{color:var(--mute);font-size:14px}
+.habit{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+.top{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+.habit h2{font-size:18px;margin:0;font-weight:650}
+.meta{color:var(--mute);font-size:13px;margin-top:2px}
+.rm{background:none;border:0;color:var(--mute);font:inherit;font-size:13px;padding:4px 6px;cursor:pointer}
+.strip{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-top:12px}
+.day{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12px;color:var(--mute)}
+.sq{width:100%;aspect-ratio:1;max-width:52px;border-radius:10px;border:2px solid var(--line);background:transparent;cursor:pointer;color:var(--on);font-size:20px;line-height:1;padding:0}
+.sq[aria-pressed=true]{background:var(--acc);border-color:var(--acc)}
+.today .sq{border-color:var(--acc)}
+.today{color:var(--ink);font-weight:650}
+button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.add{display:flex;gap:8px;margin:18px 0}
+input[type=text]{flex:1;min-width:0;font:inherit;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.btn{font:inherit;font-weight:650;padding:12px 16px;border-radius:10px;border:0;background:var(--acc);color:var(--on);cursor:pointer}
+.btn.alt{background:transparent;color:var(--ink);border:1px solid var(--line);font-weight:500;font-size:14px;padding:8px 12px}
+.empty{color:var(--mute);text-align:center;padding:28px 8px}
+.tools{display:flex;gap:8px;justify-content:center;margin-top:24px}
+</style>
+</head>
+<body>
+<main>
+  <header><h1>Habits</h1><span id="date"></span></header>
+  <div id="list"></div>
+  <form class="add" id="addForm">
+    <input type="text" id="name" placeholder="New habit, e.g. Read 20 minutes" maxlength="60" aria-label="New habit name" required>
+    <button class="btn" type="submit">Add habit</button>
+  </form>
+  <div class="tools">
+    <button class="btn alt" id="exp">Export backup</button>
+    <button class="btn alt" id="imp">Import backup</button>
+    <input type="file" id="file" accept="application/json" hidden>
+  </div>
+</main>
+<script>
+const KEY='habits.v1';
+let habits=load();
+function load(){try{const v=JSON.parse(localStorage.getItem(KEY));return Array.isArray(v)?v:[]}catch(e){return[]}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(habits))}catch(e){}}
+const day=n=>{const d=new Date();d.setDate(d.getDate()-n);return d};
+const dk=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+function streak(h){let n=0,i=h.done[dk(day(0))]?0:1;while(h.done[dk(day(i))]){n++;i++}return n}
+function rate(h){let c=0;for(let i=0;i<30;i++)if(h.done[dk(day(i))])c++;return Math.round(c/30*100)}
+function el(t,props,...kids){const e=document.createElement(t);Object.assign(e,props||{});kids.forEach(k=>e.append(k));return e}
+
+function render(){
+  document.getElementById('date').textContent=new Date().toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long'});
+  const list=document.getElementById('list');list.replaceChildren();
+  if(!habits.length){list.append(el('p',{className:'empty',textContent:'No habits yet. Add your first one below.'}));return}
+  habits.forEach(h=>{
+    const s=streak(h);
+    const rm=el('button',{className:'rm',textContent:'Remove'});
+    rm.onclick=()=>{if(confirm('Remove "'+h.name+'" and its history?')){habits=habits.filter(x=>x.id!==h.id);save();render()}};
+    const top=el('div',{className:'top'},
+      el('div',{},el('h2',{textContent:h.name}),el('div',{className:'meta',textContent:s+(s===1?' day':' days')+' streak, '+rate(h)+'% over 30 days'})),rm);
+    const strip=el('div',{className:'strip'});
+    for(let i=6;i>=0;i--){
+      const d=day(i),k=dk(d),on=!!h.done[k];
+      const b=el('button',{className:'sq',type:'button',textContent:on?'\u2713':''});
+      b.setAttribute('aria-pressed',on);
+      b.setAttribute('aria-label',h.name+', '+d.toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'short'}));
+      b.onclick=()=>{on?delete h.done[k]:h.done[k]=1;save();render()};
+      strip.append(el('div',{className:'day'+(i===0?' today':'')},b,el('span',{textContent:i===0?'Today':'SMTWTFS'[d.getDay()]})));
+    }
+    list.append(el('article',{className:'habit'},top,strip));
+  });
+}
+document.getElementById('addForm').onsubmit=e=>{
+  e.preventDefault();
+  const inp=document.getElementById('name'),v=inp.value.trim();
+  if(!v)return;
+  habits.push({id:Date.now().toString(36),name:v,done:{}});
+  inp.value='';save();render();
+};
+document.getElementById('exp').onclick=()=>{
+  const a=el('a',{href:URL.createObjectURL(new Blob([JSON.stringify(habits,null,2)],{type:'application/json'})),download:'habits-backup-'+dk(new Date())+'.json'});
+  a.click();URL.revokeObjectURL(a.href);
+};
+const file=document.getElementById('file');
+document.getElementById('imp').onclick=()=>file.click();
+file.onchange=async()=>{
+  try{
+    const v=JSON.parse(await file.files[0].text());
+    if(!Array.isArray(v)||!v.every(h=>h&&typeof h.name==='string'&&h.done&&typeof h.done==='object'))throw 0;
+    if(confirm('Replace your current habits with this backup?')){habits=v;save();render()}
+  }catch(e){alert('That file is not a valid habits backup.')}
+  file.value='';
+};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)render()});
+render();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
